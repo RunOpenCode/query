@@ -17,6 +17,7 @@ use RunOpenCode\Component\Query\Exception\NoResultException;
 use RunOpenCode\Component\Query\Exception\ResultClosedException;
 
 use function RunOpenCode\Component\Query\assert_result_open;
+use function RunOpenCode\Component\Dataset\to_iterator;
 
 /**
  * Result set with converted column values according to provided conversion functions.
@@ -102,21 +103,23 @@ final class Converted implements \IteratorAggregate, ResultInterface
                           ->map($this->convert(...)) // @phpstan-ignore-line
                           ->map(static fn(array $row): mixed => array_first($row))
                           ->getIterator();
-        $first    = null;
 
-        foreach ($iterator as $key => $value) {
-            $first = static fn(): iterable => yield $key => $value;
-            break;
-        }
+        $iterator = to_iterator($iterator);
 
-        if (null === $first) {
+        if (!$iterator->valid()) {
             $this->free();
             return $nullify ? null : [];
         }
 
-        return Stream::create($first())
-                     ->merge($iterator)
-                     ->finalize($this->free(...));
+        $free = $this->free(...);
+        return (function() use ($iterator, $free): \Generator {
+            while ($iterator->valid()) {
+                yield $iterator->key() => $iterator->current();
+                $iterator->next();
+            }
+
+            $free();
+        })();
     }
 
     /**

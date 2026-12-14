@@ -99,6 +99,12 @@ final class ResultTest extends TestCase
     }
 
     #[Test]
+    public function vector_yields_each_row_once(): void
+    {
+        $this->assertSame([1, 2, 3], iterable_to_array($this->executeQuery('SELECT id FROM test WHERE id IN (1, 2, 3) ORDER BY id')->vector(), false));
+    }
+
+    #[Test]
     public function record(): void
     {
         $this->assertSame(['id' => 1, 'title' => 'Title 1'], $this->executeQuery('SELECT id, title FROM test WHERE id = 1')->record());

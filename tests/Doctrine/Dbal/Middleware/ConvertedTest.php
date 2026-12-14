@@ -188,6 +188,23 @@ final class ConvertedTest extends TestCase
     }
 
     #[Test]
+    public function vector_yields_each_row_once(): void
+    {
+        $this->assertSame(
+            [1, 2, 3],
+            iterable_to_array(
+                $this
+                    ->executeQuery(
+                        'SELECT id FROM conversion ORDER BY id',
+                        new Convert()
+                            ->integer('id')
+                    )->vector(),
+                false
+            )
+        );
+    }
+
+    #[Test]
     public function record(): void
     {
         /**

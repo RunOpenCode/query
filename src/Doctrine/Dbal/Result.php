@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace RunOpenCode\Component\Query\Doctrine\Dbal;
 
+use mysql_xdevapi\Exception;
 use RunOpenCode\Component\Dataset\Collector\ListCollector;
 use RunOpenCode\Component\Dataset\Stream;
 use RunOpenCode\Component\Query\Contract\Executor\ResultInterface;
@@ -11,6 +12,7 @@ use RunOpenCode\Component\Query\Doctrine\Dbal\Dataset\ArrayDataset;
 use RunOpenCode\Component\Query\Exception\NonUniqueResultException;
 use RunOpenCode\Component\Query\Exception\NoResultException;
 
+use function RunOpenCode\Component\Dataset\to_iterator;
 use function RunOpenCode\Component\Query\assert_result_open;
 
 /**
@@ -85,22 +87,22 @@ final class Result implements \IteratorAggregate, ResultInterface
     {
         assert_result_open($this);
 
-        $iterator = Stream::create($this->dataset->vector())->getIterator();
-        $first    = null;
+        $iterator = to_iterator($this->dataset->vector());
 
-        foreach ($iterator as $key => $value) {
-            $first = static fn(): iterable => yield $key => $value;
-            break;
-        }
-
-        if (null === $first) {
+        if (!$iterator->valid()) {
             $this->free();
             return $nullify ? null : [];
         }
 
-        return Stream::create($first())
-                     ->merge($iterator)
-                     ->finalize($this->free(...));
+        $free = $this->free(...);
+        return (function() use ($iterator, $free): \Generator {
+            while ($iterator->valid()) {
+                yield $iterator->key() => $iterator->current();
+                $iterator->next();
+            }
+
+            $free();
+        })();
     }
 
     /**
